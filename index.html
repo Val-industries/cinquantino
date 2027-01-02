@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cinquantino – Mappa 50cc per tutta Italia</title>
 <meta name="description" content="Navigatore per ciclomotori 50cc e microcar in tutta Italia: percorsi senza autostrade e superstrade, guida vocale, parcheggi moto, distributori con prezzi ufficiali, consumi, sicurezza e modalità Esplora.">
+<meta property="og:title" content="Cinquantino, il navigatore per i 50cc">
+<meta property="og:description" content="Percorsi per motorini e microcar in tutta Italia, senza autostrade e superstrade. Gratis, senza account.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://val-industries.github.io/cinquantino/">
+<meta property="og:image" content="https://val-industries.github.io/cinquantino/icon-512.png">
 <meta name="theme-color" content="#1b2f57">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -143,6 +148,8 @@ ol.steps{list-style:none;margin:0;padding:0}
 #nav button[aria-pressed=false]{background:rgba(255,255,255,.08);opacity:.75}
 #nav small{display:block;font-size:13px;opacity:.8;margin-top:2px}
 
+.hello{margin:0 0 10px;padding-right:0}.hello b{display:block;font-size:18px;line-height:1.25}.hello p{margin:4px 0 10px;font-size:14px;line-height:1.4;color:var(--mute)}
+.hello .acts{margin-top:0}.hello [hidden]{display:none}.hello a{color:inherit}.hello small{display:block;margin-top:6px;font-size:12px;opacity:.8}body.hasRoute .hello{display:none}
 .favs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .fav{display:inline-flex;align-items:center;height:38px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;font-weight:600;overflow:hidden}
 .fav button{border:0;background:transparent;height:100%;padding:0 6px 0 12px;display:inline-flex;align-items:center;gap:6px}
@@ -356,6 +363,7 @@ body.explore #tabs,body.explore #locBtn{display:none}
       <div class="acts">
         
         <button class="btn2" id="favBtn" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Salva meta</button>
+        <button class="btn2" id="shareBtn" type="button">Invia a un amico</button>
         <button class="btn2" id="clearBtn" type="button">Nuovo percorso</button>
       </div>
       <form class="save" id="saveForm"><input id="favName" placeholder="Nome (es. Casa, Scuola)" aria-label="Nome del preferito" maxlength="30"><button class="btn2" type="submit">Salva</button></form>
@@ -363,6 +371,10 @@ body.explore #tabs,body.explore #locBtn{display:none}
     </section>
 
     <form id="f" autocomplete="off" data-tab="route">
+      <div class="hello" id="hello" hidden><b id="helT">Il navigatore per chi guida un 50cc</b>
+        <p id="helP">Percorsi senza autostrade e superstrade.</p>
+        <div class="acts"><button class="btn2" type="button" id="helHere">Parti da qui</button><button class="btn2" type="button" id="helDemo">Prova un esempio</button></div>
+        <small>Niente account, cookie o pubblicità. <a href="privacy.html">Privacy</a></small></div>
       <div class="fields">
         <div class="field"><span class="dot a"></span><input id="from" placeholder="Partenza" aria-label="Partenza"><button type="button" class="ib" id="gps" title="Usa la mia posizione" aria-label="Usa la mia posizione"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><div class="sug" id="sfrom" role="listbox"></div></div>
         <div class="field"><span class="dot b"></span><input id="to" placeholder="Destinazione" aria-label="Destinazione"><span style="width:38px"></span><div class="sug" id="sto" role="listbox"></div></div>
@@ -814,10 +826,11 @@ async function reverse(ll) {
     return [p.street ? p.street + (p.housenumber ? ' ' + p.housenumber : '') : p.name, itName(p.city, p)].filter(Boolean).join(', ');
   } catch { return ll[0].toFixed(5) + ', ' + ll[1].toFixed(5); }
 }
+let demo = false; // the example trip is on screen
 let routeRun = 0, routeAbort = new AbortController(); // a new calculation cancels every request of the previous one
 function setPoint(key, pt, auto) {
   if ($('#go').disabled) { routeRun++; routeAbort.abort(); $('#go').disabled = false; $('#go').textContent = 'Calcola percorso 50cc'; } // the route being calculated was for the old point
-  state[key] = pt; store.set(key, pt);
+  state[key] = pt; store.set(key, pt); demo = false;
   $('#' + key).value = pt ? pt.name : '';
   if (marks[key]) { map.removeLayer(marks[key]); delete marks[key]; }
   if (pt) {
@@ -1652,6 +1665,7 @@ async function vh(path, body, ms = 20000) {
     try { return JSON.parse(txt); } catch { const e = new Error('servizio mappe non disponibile'); e.busy = true; throw e; }
   }
 }
+const brLast = []; // the last answers of the route server
 let brMovedTo = false, brA = null, brB = null, brTries = 3;
 // the map service's own moped route between two points: it shows which roads lead out of a closed area
 async function vhShape(A, B) {
@@ -1696,16 +1710,17 @@ async function brTry(idx, prof, a, b) {
   if (legs.every(l => l.tags)) sh.tags = legs.flatMap((l, i) => i ? l.tags.slice(1) : l.tags);
   return sh;
 }
+const brLL = p => p[1].toFixed(6) + ',' + p[0].toFixed(6), brUrl = (prof, a, b, idx) => `${BR}?lonlats=${brLL(a)}|${brLL(b)}&profile=${prof}&alternativeidx=${idx}&format=geojson`;
 async function brLeg(idx, prof, a, b) {
   const ctl = routeAbort;
-  const ll = p => p[1].toFixed(6) + ',' + p[0].toFixed(6);
-  let u = `${BR}?lonlats=${ll(a)}|${ll(b)}&profile=${prof}&alternativeidx=${idx}&format=geojson`;
+  let u = brUrl(prof, a, b, idx);
   if (state.opt === 'quiet') u += '&profile:quiet=1';
   if (state.opt === 'hills') u += '&profile:hills=1';
   const nz = avoidZtl ? ZTL.filter(z => dist(z.c, state.from.ll) > z.r && dist(z.c, state.to.ll) > z.r).map(z => `${z.c[1]},${z.c[0]},${z.r}`) : [];
   if (nz.length) u += '&nogos=' + nz.join('|');
-  let r, t;
-  for (let k = 0; ; k++) {
+  let r, t; const kept = brLast.find(x => x.u === u && Date.now() - x.at < 600000);
+  if (kept) { r = { ok: true, status: 200 }; t = kept.t; }
+  else for (let k = 0; ; k++) {
     if (ctl.signal.aborted) throw cancelled();
     try { r = await fetch(u, { signal: tmo(routeVia.length ? 60000 : 30000, ctl) }); t = await r.text(); }
     catch (e) { if (ctl.signal.aborted) throw cancelled(); if (e.name === 'TypeError' && k < 2) { await new Promise(z => setTimeout(z, 900)); continue; } const b = new Error('servizio percorsi occupato'); b.busy = true; throw b; } // no answer or too slow: the server is down, not the road
@@ -1716,6 +1731,7 @@ async function brLeg(idx, prof, a, b) {
   }
   if (!r.ok) throw new Error(t.slice(0, 120) || 'brouter ' + r.status);
   let j; try { j = JSON.parse(t); } catch { const e = new Error('servizio percorsi occupato'); e.busy = true; throw e; }
+  if (!kept) { brLast.unshift({ u, t, at: Date.now() }); brLast.length = Math.min(brLast.length, 4); }
   const ft = j.features[0], sh = ft.geometry.coordinates.map(c => [c[1], c[0]]);
   sh.time = +ft.properties['total-time'] || 0;
   // the OSM tags of every stretch, as BRouter read them: a second, independent check of the same roads (tagsBanned)
@@ -1872,16 +1888,20 @@ async function safeTrips(go) {
   if (!routeVia.length) go.innerHTML = '<span class="spin"></span>Calcolo il percorso…';
   const slow = setTimeout(() => { if (/Calcolo il percorso/.test(go.textContent)) go.innerHTML = '<span class="spin"></span>Il server è lento, attendo ancora…'; }, 8000);
   let prof, first;
-  try { prof = await brProfile(); } catch (e) { clearTimeout(slow); throw e; }
+  // the example is already calculated with the same rules: it opens even when the server is slow, and every road is checked like the others
+  const ex = demo && state.opt === 'fast' && !avoidZtl ? await fetch('esempio.json').then(r => r.ok ? r.text() : null).catch(() => null) : null;
+  if (ex) { const u = brUrl('esempio', state.from.ll, state.to.ll, 0); brLast.unshift({ u, t: ex, at: Date.now() }); }
+  try { prof = ex ? 'esempio' : await brProfile(); } catch (e) { clearTimeout(slow); throw e; }
   try { alive(); first = await brRoute(0, prof); } catch (e) { clearTimeout(slow); if (e.busy || ctl.signal.aborted || /island|not mapped|position|no track|no route/i.test(e.message)) throw e; prof = await brProfile(true); first = await brRoute(0, prof); } // only an expired profile is sent again
   clearTimeout(slow); alive();
   // a point in the sea or kilometres from any road: say so at once, without checking a route that does not arrive
   if (dist(first[0], state.from.ll) > 1500 || dist(first[first.length - 1], state.to.ll) > 1500) { const e = new Error(dist(first[0], state.from.ll) > 1500 ? 'far:partenza' : 'far:arrivo'); e.far = true; throw e; }
   go.innerHTML = routeVia.length ? '<span class="spin"></span>Verifico ogni strada del viaggio (circa un minuto)…' : '<span class="spin"></span>Verifico ogni strada…';
   let c = await checkPath(first);
+  if (!c && ex) { alive(); prof = await brProfile(); c = await checkPath(await brRoute(0, prof)); } // the saved example is out of date: calculated again
   for (const idx of [1, 2]) { if (c) break; alive(); try { c = await checkPath(await brRoute(idx, prof)); } catch {} }
   if (!c) { const e = new Error('nessun percorso verificato'); e.final = true; throw e; }
-  const trips = [c.t]; trips.verified = true; trips.banOk = c.ban; trips.prof = prof;
+  const trips = [c.t]; trips.verified = true; trips.banOk = c.ban; trips.prof = ex ? null : prof;
   return trips;
 }
 // alternatives, one at a time in the background (the server is slow with many requests together)
@@ -1907,7 +1927,7 @@ const stopLayer = L.layerGroup().addTo(map);
 const stName = d => d.br && d.br !== 'Pompe Bianche' ? d.br : d.n && /^[^.@]*[A-Za-zÀ-ú]{3}/.test(d.n) && !/^[a-z]+\.[a-z]+$/i.test(d.n) && /\b(SNC|SAS|SRL|SPA|S\.R\.L|S\.N\.C|STAZIONE|SERVIZIO|DISTRIBUTORE|CARBURANTI|PETROL|GAS|ENERGY|OIL|AREA)\b/i.test(d.n) ? d.n : 'Distributore indipendente';
 async function fuelStops(A, B, v, go) {
   const leg = Math.max(25, v.range * 0.75); // a quarter of the tank always left as a reserve
-  if (v.el || dist(A, B) * 1.2 < leg) return [];
+  if (v.el || dist(A, B) / 1000 * 1.7 < leg) return []; // dist is in metres; real roads are longer than the straight line
   go.innerHTML = '<span class="spin"></span>Percorso lungo: cerco i benzinai…';
   if (!AUTO) await Promise.race([autoP, new Promise(r => setTimeout(r, 6000))]);
   let sh = null;
@@ -1994,7 +2014,7 @@ async function route(again) {
     state.altProf = trips.prof && !routeVia.length && state.routes.length < 2 ? trips.prof : null; state.altRun = run;
     routeCache.set(ck, { routes: state.routes.slice(), stops: state.stops, altProf: state.altProf, t: Date.now() }); if (routeCache.size > 20) routeCache.delete(routeCache.keys().next().value);
     drawRoute(false, true);
-    if (!navOn) { stat('route', true); const z = Object.keys(ZONE).find(k => { const b = ZONE[k], p = state.to.ll; return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]; }); stat('r-' + (z || 'IT')); }
+    if (!navOn && !demo) { stat('route', true); const z = Object.keys(ZONE).find(k => { const b = ZONE[k], p = state.to.ll; return p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]; }); stat('r-' + (z || 'IT')); }
     const end = state.routes[0].shape, off = Math.round(dist(end[end.length - 1], state.to.ll));
     const offA = Math.round(dist(end[0], state.from.ll));
     if (offA > 120 && off <= 120) toast(`La partenza è in una zona dove il 50cc non può circolare: il percorso inizia a ${offA >= 1000 ? (offA / 1000).toFixed(1).replace('.', ',') + ' km' : offA + ' m'}. Fin lì porta il mezzo a mano.`, 8000);
@@ -2097,7 +2117,39 @@ $('#clearBtn').onclick = () => { setPoint('from', null); setPoint('to', null); b
 function backRoute() {
   state.routes = []; state.stops = []; routeLayer.clearLayers(); stopLayer.clearLayers(); $('#stopBox').innerHTML = ''; $('#summary').style.display = 'none'; $('#stepsSec').hidden = true;
   document.body.classList.remove('hasRoute'); if (mobile()) sheet('mid'); $('#body').scrollTop = 0;
+  if (demo) { demo = false; setPoint('from', null); setPoint('to', null); } hello();
 }
+/* first visit: what the app is for, a start from here, an example. A destination sent by a friend arrives here too */
+function hello(name) {
+  const el = $('#hello'); el.hidden = !name && !!(state.from || state.to || recent.length || favs.length);
+  $('#helT').textContent = name ? 'Ti hanno mandato una meta: ' + name : 'Il navigatore per chi guida un 50cc'; $('#helDemo').hidden = !!name;
+  if (mobile()) { sheet('mid'); sheetSize(); setTimeout(sheetSize, 400); }
+}
+$('#helHere').onclick = async () => {
+  try { const ll = await locate(); setPoint('from', { name: 'La mia posizione', ll }); if (state.to) route(); else { map.setView(ll, 15); $('#to').focus(); } }
+  catch { toast('Posizione non disponibile: scrivi da dove parti'); $('#from').focus(); }
+};
+$('#helDemo').onclick = () => {
+  setPoint('from', { name: 'Riccione', ll: [43.9990, 12.6560] }); setPoint('to', { name: 'Cattolica', ll: [43.9630, 12.7390] });
+  demo = true; store.set('from', null); store.set('to', null); route(); // only an example: not remembered
+};
+// only the destination is sent, never the start; after the # it stays in the browser and does not reach the site's server
+$('#shareBtn').onclick = async () => {
+  const t = state.to; if (!t) return;
+  const name = t.name.split(',')[0].slice(0, 60), url = location.origin + location.pathname + `#meta=${t.ll[0].toFixed(5)},${t.ll[1].toFixed(5)},${encodeURIComponent(name)}`;
+  const text = `Meta: ${name}. Apri il percorso per il 50cc con Cinquantino`;
+  if (navigator.share) { try { await navigator.share({ title: 'Cinquantino', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + ': ' + url); toast('Link copiato: incollalo in un messaggio. Contiene solo la destinazione.', 5000); } catch { toast(url, 9000); }
+};
+function readShared() {
+  const m = /^#meta=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(.*)$/.exec(location.hash); if (!m || navOn) return false;
+  const ll = [+m[1], +m[2]]; history.replaceState(null, '', location.pathname + location.search);
+  if (ll[0] < 35 || ll[0] > 47.5 || ll[1] < 6 || ll[1] > 19) { toast('Il link ricevuto non porta a un posto in Italia'); return false; }
+  let name = ''; try { name = decodeURIComponent(m[3]).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60); } catch {}
+  if (state.routes.length) backRoute();
+  setPoint('from', null); setPoint('to', { name: name || 'Meta ricevuta', ll }); map.setView(ll, 13, { animate: false }); hello(name || 'un punto sulla mappa'); return true;
+}
+addEventListener('hashchange', readShared);
 $('#backBtn').onclick = () => { if (history.state?.route) history.back(); else backRoute(); };
 // the phone's back button / gesture does the same; during navigation it does nothing (no accidental exit)
 addEventListener('popstate', () => { if (navOn) { history.pushState({ route: 1 }, ''); return; } if (state.routes.length) backRoute(); });
@@ -2352,7 +2404,8 @@ addEventListener('pointerup', e => {
   if (Math.abs(d) < 12) return sheet(p.classList.contains('min') ? 'mid' : 'min');
   if (d < 0) sheet(p.classList.contains('min') ? 'mid' : 'full'); else sheet(p.classList.contains('full') ? 'mid' : 'min');
 });
-new ResizeObserver(() => document.documentElement.style.setProperty('--sheet', (mobile() ? $('#panel').offsetHeight + $('#tabs').offsetHeight : 0) + 'px')).observe($('#panel'));
+function sheetSize() { document.documentElement.style.setProperty('--sheet', (mobile() ? $('#panel').offsetHeight + $('#tabs').offsetHeight : 0) + 'px'); }
+new ResizeObserver(sheetSize).observe($('#panel'));
 $('#lMenu').onclick = () => { const o = $('#tools').classList.toggle('open'); $('#lMenu').setAttribute('aria-expanded', o); };
 $('#to').addEventListener('focus', () => { if (mobile()) sheet('full'); });
 $('#from').addEventListener('focus', () => { if (mobile()) sheet('full'); });
@@ -2698,19 +2751,21 @@ $('#wipe').onclick = async () => {
   location.reload();
 };
 // once, on the first visit: what the app does with data, in one line, without blocking anything
-if (!store.get('privSeen', false)) { store.set('privSeen', true); setTimeout(() => toast('Niente cookie, account o pubblicità: solo un contatore anonimo delle visite.', 9000, 'Info', () => location.href = 'privacy.html'), 2500); }
+if (!store.get('privSeen', false)) { store.set('privSeen', true); if (state.from || state.to) setTimeout(() => toast('Niente cookie, account o pubblicità: solo un contatore anonimo delle visite.', 9000, 'Info', () => location.href = 'privacy.html'), 2500); }
 // the app's own files kept on the phone: next visits are fast and almost free
 if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('#homeHow').remove(); // already opened from the Home screen
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 stat('open', true); stat(matchMedia('(pointer:coarse)').matches ? 'mob' : 'desk');
 setInterval(() => { if (!document.hidden) stat('min', true); }, 60000);
 // on opening: "La mia posizione" saved last time is old, so ask the GPS again before calculating
-if (state.from && state.to) {
+if (readShared()) { /* a destination sent by a friend: it waits for the start */ }
+else if (state.from && state.to) {
   map.fitBounds([state.from.ll, state.to.ll], { padding: [60, 60], paddingBottomRight: [40, innerWidth > 720 ? 40 : innerHeight * .55], maxZoom: 14, animate: false }); // at once on the trip, while it is calculated
   if (state.from.name === 'La mia posizione') locate().then(ll => { setPoint('from', { name: 'La mia posizione', ll }); route(); }).catch(() => {});
   else route();
 }
 else map.fitBounds([[36.6, 6.7], [47.0, 18.4]], { paddingTopLeft: [innerWidth > 720 ? 420 : 4, 4], paddingBottomRight: [4, innerWidth > 720 ? 4 : innerHeight * .3] });
+if ($('#helT').textContent.startsWith('Il ')) hello();
 }
 </script>
 </body>
