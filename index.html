@@ -1635,8 +1635,13 @@ function brProfile(force) {
   if (brProfP && !force) return brProfP;
   return brProfP = (async () => {
     try {
-      const txt = await fetch('cinquantino.brf', { cache: 'no-cache' }).then(r => r.text());
-      const j = await fetch(BR + '/profile', { method: 'POST', body: txt, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined }).then(r => r.json())
+      const [txt, ready] = await Promise.all([fetch('cinquantino.brf', { cache: 'no-cache' }).then(r => r.text()), force ? null : fetch('regole.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)]);
+      // already sent today by our daily job: used only if they are exactly these rules (same fingerprint)
+      if (ready && /^custom_\d+$/.test(ready.id) && Date.now() - ready.t < 7 * 864e5 && globalThis.crypto?.subtle) {
+        const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].map(x => x.toString(16).padStart(2, '0')).join('');
+        if (h === ready.h) { try { localStorage.setItem('brProf3', JSON.stringify({ id: ready.id, t: ready.t })); } catch {} return brProf = ready.id; }
+      }
+      const j = await fetch(BR + '/profile', { method: 'POST', body: txt, signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined }).then(r => r.json())
         .catch(() => { const e = new Error('servizio percorsi occupato'); e.busy = true; throw e; }); // server down or overloaded
       if (!j.profileid || j.error) throw new Error(j.error || 'profilo');
       localStorage.setItem('brProf3', JSON.stringify({ id: j.profileid, t: Date.now() })); return brProf = j.profileid;
@@ -1724,6 +1729,7 @@ async function brLeg(idx, prof, a, b) {
     if (ctl.signal.aborted) throw cancelled();
     try { r = await fetch(u, { signal: tmo(routeVia.length ? 60000 : 30000, ctl) }); t = await r.text(); }
     catch (e) { if (ctl.signal.aborted) throw cancelled(); if (e.name === 'TypeError' && k < 2) { await new Promise(z => setTimeout(z, 900)); continue; } const b = new Error('servizio percorsi occupato'); b.busy = true; throw b; } // no answer or too slow: the server is down, not the road
+    if (r.status === 500 && !t.trim()) throw new Error('regole scadute'); // the server no longer has our rules: they are sent again (safeTrips)
     const busy = r.status === 429 || r.status >= 500 || /watchdog|busy|overload|retry later/i.test(t);
     if (!busy && (r.ok || r.status < 500)) break;
     if (k >= brTries) { const e = new Error('servizio percorsi occupato'); e.busy = true; throw e; } // a free shared server: it is busy, not a missing road

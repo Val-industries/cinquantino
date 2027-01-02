@@ -16,6 +16,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Prepara le regole dei percorsi
+        continue-on-error: true   # se il server non risponde restano quelle di ieri
+        run: |
+          python3 tools/regole.py
+          git add regole.json
+          git config user.name "cinquantino-bot"
+          git config user.email "cinquantino-bot@users.noreply.github.com"
+          git commit -m "Regole dei percorsi pronte"
+          git push
       - name: Scarica i prezzi ufficiali MIMIT
         run: python3 tools/prezzi.py
       - name: Pubblica se cambiati
